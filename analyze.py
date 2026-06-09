@@ -179,8 +179,8 @@ def plot_card_distributions(df):
 
 def plot_parameter_rankings(scores_df):
     """
-    Plot 2: Total scores per parameter (mean + standard deviation) with individual scatter points.
-    Shows overall ranking, individual variance, and raw participant scores in a clean layout.
+    Plot 2: Total scores per parameter using point markers (Mean) and error bars (SD) with background scatter points.
+    Completely eliminates the "bar (box)" shape to avoid any confusion with box plots.
     """
     # Restructure data for easier plotting with seaborn
     records = []
@@ -210,34 +210,35 @@ def plot_parameter_rankings(scores_df):
         ax = axes[i]
         metric_df = melted_df[melted_df['Metric'] == metric]
         
-        # 1. Plot bar chart with error bars (standard deviation)
-        sns.barplot(
-            data=metric_df,
-            x='Parameter',
-            y='Total Score',
-            ax=ax,
-            errorbar='sd',
-            capsize=0.1,
-            color=colors[i],
-            alpha=0.6,
-            edgecolor='#404040',
-            linewidth=1.2,
-            order=[str(p) for p in PARAMETERS],
-            err_kws={'color': '#333333', 'linewidth': 1.8}
-        )
-        
-        # 2. Overlay individual points with optimized size, jitter, and transparency
+        # 1. Plot individual participant points (scatter) as semi-transparent dots
         sns.stripplot(
             data=metric_df,
             x='Parameter',
             y='Total Score',
             ax=ax,
-            color='#333333',     # Dark gray dots
-            size=5,              # Slightly larger for visibility
-            alpha=0.6,           # Translucent to look clean
-            jitter=0.18,         # Jitter to spread out overlapping dots
+            color='#999999',     # Medium gray for participant dots
+            size=5,
+            alpha=0.5,           # Lighter to stay in the background
+            jitter=0.18,         # Jitter to avoid overlapping
             edgecolor='white',
-            linewidth=0.5,       # Fine border to distinguish dots
+            linewidth=0.5,
+            order=[str(p) for p in PARAMETERS]
+        )
+        
+        # 2. Plot Mean (as a large diamond marker) and Error Bar (Standard Deviation)
+        # Using pointplot with linestyle='none' so no lines connect the categories
+        sns.pointplot(
+            data=metric_df,
+            x='Parameter',
+            y='Total Score',
+            ax=ax,
+            errorbar='sd',
+            linestyle='none',    # Do not draw connecting lines
+            capsize=0.15,
+            color=colors[i],
+            markers='D',         # Diamond shape for Mean to avoid circle confusion
+            markersize=8,
+            err_kws={'linewidth': 2.0},
             order=[str(p) for p in PARAMETERS]
         )
         
@@ -253,7 +254,7 @@ def plot_parameter_rankings(scores_df):
     plt.tight_layout()
     plt.savefig("parameter_ranking.png", dpi=300)
     plt.close()
-    print("Saved parameter_ranking.png (reverted to optimized bar + strip plot)")
+    print("Saved parameter_ranking.png (updated to point + scatter plot)")
 
 def plot_tradeoff_map(scores_df):
     """
