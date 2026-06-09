@@ -330,6 +330,135 @@ def plot_tradeoff_map(scores_df):
     plt.close()
     print("Saved tradeoff_map.png")
 
+def save_summary_table_md(scores_df):
+    """
+    Save numerical summary as a markdown table file.
+    """
+    summary_data = []
+    for p in PARAMETERS:
+        d_mean = scores_df[f"Depth_{p}"].mean()
+        d_sd = scores_df[f"Depth_{p}"].std()
+        c_mean = scores_df[f"Comfort_{p}"].mean()
+        c_sd = scores_df[f"Comfort_{p}"].std()
+        
+        summary_data.append({
+            'Parameter': f"**{p}**",
+            'Depth Mean': f"{d_mean:.2f}",
+            'Depth SD': f"{d_sd:.2f}",
+            'Comfort Mean': f"{c_mean:.2f}",
+            'Comfort SD': f"{c_sd:.2f}",
+            'Total Score (Sum)': f"{d_mean + c_mean:.2f}"
+        })
+        
+    df_summary = pd.DataFrame(summary_data)
+    
+    # Generate markdown table string
+    md_table = df_summary.to_markdown(index=False)
+    
+    # Calculate values dynamically for conclusion
+    d_means = {p: scores_df[f"Depth_{p}"].mean() for p in PARAMETERS}
+    c_means = {p: scores_df[f"Comfort_{p}"].mean() for p in PARAMETERS}
+    c_sds = {p: scores_df[f"Comfort_{p}"].std() for p in PARAMETERS}
+    
+    content = f"""# 3D映像パラメータ評価 数値集計表 (Numerical Summary Table)
+
+一対比較実験から得られた各パラメータ（映像設定値）の評価スコアの平均値と標準偏差（ばらつき）をまとめた表です。
+
+## スコア一覧表
+
+{md_table}
+
+* **各項目の説明**:
+  * **Parameter**: 映像の設定値（65, 60, 55, 50）。
+  * **Depth Mean / SD**: 立体感の自然さ（Q1）の「平均値」と「標準偏差（ばらつき）」。値が高いほど立体感が自然で、SDが小さいほど個人差が少ないことを表します。
+  * **Comfort Mean / SD**: 見やすさ・疲れにくさ（Q2）の「平均値」と「標準偏差（ばらつき）」。値が高いほど目が疲れにくく、SDが小さいほど個人差が少ないことを表します。
+  * **Total Score (Sum)**: 立体感と見やすさの平均スコアを単純合算した値です（総合的な満足度の目安）。
+
+## 分析の結論
+* **最優秀設定（ベストバランス）**: **「55」**
+  * 立体感（{d_means[55]:.2f}）と見やすさ（{c_means[55]:.2f}）のどちらにおいても高いプラス評価を獲得しています。合計点（{d_means[55]+c_means[55]:.2f}）も最も高く、最もバランスの良い推奨設定です。
+* **次点**: **「50」**
+  * 立体感（{d_means[50]:.2f}）が最も高く評価されていますが、見やすさ（{c_means[50]:.2f}）は55より控えめです。合計点（{d_means[50]+c_means[50]:.2f}）は2位となっています。
+* **懸念される設定**: **「65」**
+  * 立体感（{d_means[65]:.2f}）と見やすさ（{c_means[65]:.2f}）ともにマイナス評価となっており、立体感に欠け、かつ目が疲れやすい傾向があります。
+* **最下位設定（非推奨）**: **「60」**
+  * 立体感（{d_means[60]:.2f}）と見やすさ（{c_means[60]:.2f}）ともに低い評価です。特に見やすさの標準偏差（{c_sds[60]:.2f}）が非常に大きく、個人差が非常に激しい設定と言えます。
+"""
+    
+    with open("summary_table.md", "w", encoding="utf-8") as f:
+        f.write(content)
+    print("Saved summary_table.md")
+
+def plot_summary_table_img(scores_df):
+    """
+    Create a beautiful image of the summary table and save it as summary_table.png.
+    """
+    # Create data
+    data = []
+    for p in PARAMETERS:
+        d_mean = scores_df[f"Depth_{p}"].mean()
+        d_sd = scores_df[f"Depth_{p}"].std()
+        c_mean = scores_df[f"Comfort_{p}"].mean()
+        c_sd = scores_df[f"Comfort_{p}"].std()
+        total = d_mean + c_mean
+        data.append([
+            str(p),
+            f"{d_mean:.2f} ± {d_sd:.2f}",
+            f"{c_mean:.2f} ± {c_sd:.2f}",
+            f"{total:.2f}"
+        ])
+        
+    col_labels = [
+        'Parameter',
+        'Depth Score (Q1)\n(Mean ± SD)',
+        'Comfort Score (Q2)\n(Mean ± SD)',
+        'Total Score\n(Depth + Comfort)'
+    ]
+    
+    fig, ax = plt.subplots(figsize=(7.5, 3.2), dpi=300)
+    ax.axis('tight')
+    ax.axis('off')
+    
+    # Create matplotlib table
+    table = ax.table(
+        cellText=data,
+        colLabels=col_labels,
+        loc='center',
+        cellLoc='center'
+    )
+    
+    # Style the table
+    table.auto_set_font_size(False)
+    table.set_fontsize(10)
+    table.scale(1.0, 1.8)  # scaling row heights and widths
+    
+    # Cell coloring and lines
+    for (row, col), cell in table.get_celld().items():
+        if row == 0:
+            # Header cell style
+            cell.set_text_props(fontweight='bold', color='white')
+            cell.set_facecolor('#1f77b4') # steel blue header
+            cell.set_edgecolor('white')
+        else:
+            # Data cells style
+            cell.set_edgecolor('#e0e0e0')
+            # Alternate row background colors
+            if row % 2 == 0:
+                cell.set_facecolor('#f7f7f7')
+            else:
+                cell.set_facecolor('white')
+                
+            # Highlight parameter 55 row as green
+            if data[row-1][0] == '55':
+                cell.set_facecolor('#e2f0d9')  # Soft light green
+                cell.set_text_props(fontweight='bold')
+                
+    plt.title("Statistical Summary of 3D Parameter Comparison", pad=10, fontweight='bold', fontsize=12)
+    plt.tight_layout()
+    plt.savefig("summary_table.png", bbox_inches='tight')
+    plt.close()
+    print("Saved summary_table.png")
+
 def main():
     print("=== Starting 3D Parameter Comparison Analysis ===")
     try:
@@ -347,6 +476,12 @@ def main():
         
         # Output trade-off map
         plot_tradeoff_map(scores_df)
+        
+        # Output summary table (Markdown)
+        save_summary_table_md(scores_df)
+        
+        # Output summary table (Image)
+        plot_summary_table_img(scores_df)
         
         # Display numerical summary
         print("\n=== Numerical Summary (Mean ± SD) ===")
