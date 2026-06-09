@@ -179,73 +179,62 @@ def plot_card_distributions(df):
 
 def plot_parameter_rankings(scores_df):
     """
-    Plot 2: Total scores per parameter (mean + standard deviation).
-    Shows overall ranking and individual variance.
+    Plot 2: Trend line plot for Depth and Comfort scores.
+    Shows the evaluation trend as parameter increases (50 -> 55 -> 60 -> 65) in a single clean chart.
     """
-    # Restructure data for easier plotting with seaborn
-    records = []
-    for _, row in scores_df.iterrows():
-        subject = row['Subject']
-        for p in PARAMETERS:
-            records.append({
-                'Subject': subject,
-                'Parameter': str(p),
-                'Depth': row[f"Depth_{p}"],
-                'Comfort': row[f"Comfort_{p}"]
-            })
-    long_df = pd.DataFrame(records)
-    melted_df = long_df.melt(
-        id_vars=['Subject', 'Parameter'],
-        value_vars=['Depth', 'Comfort'],
-        var_name='Metric',
-        value_name='Total Score'
+    sorted_params = sorted(PARAMETERS)
+    
+    # Calculate means and standard errors (or standard deviations)
+    plot_data = []
+    for p in sorted_params:
+        d_mean = scores_df[f"Depth_{p}"].mean()
+        d_se = scores_df[f"Depth_{p}"].sem() # Standard Error for clean error band
+        c_mean = scores_df[f"Comfort_{p}"].mean()
+        c_se = scores_df[f"Comfort_{p}"].sem()
+        
+        plot_data.append({
+            'Parameter': p,
+            'Depth_Mean': d_mean,
+            'Depth_SE': d_se,
+            'Comfort_Mean': c_mean,
+            'Comfort_SE': c_se
+        })
+    df_plot = pd.DataFrame(plot_data)
+    
+    plt.figure(figsize=(9, 5))
+    
+    # Plot Depth line and error band (blue)
+    plt.plot(df_plot['Parameter'], df_plot['Depth_Mean'], marker='o', markersize=8, linewidth=2.5, color='#1f77b4', label='Depth (Naturalness)')
+    plt.fill_between(
+        df_plot['Parameter'], 
+        df_plot['Depth_Mean'] - df_plot['Depth_SE'], 
+        df_plot['Depth_Mean'] + df_plot['Depth_SE'], 
+        color='#1f77b4', alpha=0.15
     )
     
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
-    metrics = ['Depth', 'Comfort']
-    colors = ['#1f77b4', '#ff7f0e']
+    # Plot Comfort line and error band (orange)
+    plt.plot(df_plot['Parameter'], df_plot['Comfort_Mean'], marker='s', markersize=8, linewidth=2.5, color='#ff7f0e', label='Comfort (Less Fatigue)')
+    plt.fill_between(
+        df_plot['Parameter'], 
+        df_plot['Comfort_Mean'] - df_plot['Comfort_SE'], 
+        df_plot['Comfort_Mean'] + df_plot['Comfort_SE'], 
+        color='#ff7f0e', alpha=0.15
+    )
     
-    for i, metric in enumerate(metrics):
-        ax = axes[i]
-        metric_df = melted_df[melted_df['Metric'] == metric]
-        
-        # Plot bar chart with error bars (standard deviation)
-        sns.barplot(
-            data=metric_df,
-            x='Parameter',
-            y='Total Score',
-            ax=ax,
-            errorbar='sd',
-            capsize=0.1,
-            color=colors[i],
-            alpha=0.8,
-            edgecolor='black',
-            linewidth=1.2,
-            order=[str(p) for p in PARAMETERS]
-        )
-        
-        # Overlay individual points to see distribution
-        sns.stripplot(
-            data=metric_df,
-            x='Parameter',
-            y='Total Score',
-            ax=ax,
-            color='black',
-            size=4,
-            alpha=0.5,
-            jitter=0.1,
-            order=[str(p) for p in PARAMETERS]
-        )
-        
-        ax.set_title(f"Overall Preference Score: {metric}", pad=12)
-        ax.set_ylabel("Aggregated Score" if i == 0 else "")
-        ax.set_xlabel("Parameter Value")
-        ax.axhline(0, color='black', linestyle='-', linewidth=0.8, alpha=0.5)
-        
+    # Formatting
+    plt.title("Evaluation Trend across Parameter Values\n(Higher is better | Shaded area represents Standard Error)", pad=15, fontweight='bold')
+    plt.xlabel("Parameter Value")
+    plt.ylabel("Aggregated Preference Score")
+    plt.xticks(sorted_params)
+    plt.ylim(-3.5, 3.5) # Set reasonable limits for comparison
+    plt.axhline(0, color='black', linestyle='--', linewidth=0.8, alpha=0.5)
+    
+    plt.grid(True, linestyle=':', alpha=0.6)
+    plt.legend(loc='upper right', frameon=True, facecolor='white', edgecolor='lightgray')
     plt.tight_layout()
     plt.savefig("parameter_ranking.png", dpi=300)
     plt.close()
-    print("Saved parameter_ranking.png")
+    print("Saved parameter_ranking.png (updated to trend line)")
 
 def plot_tradeoff_map(scores_df):
     """
