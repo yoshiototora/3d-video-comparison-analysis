@@ -115,30 +115,36 @@ def calculate_scores(df):
 def plot_card_distributions(df):
     """
     Plot 1: Score distribution for each paired comparison card.
-    Shows raw comparison scores for Q1_Depth and Q2_Comfort.
+    Shows Others' comparison scores as box/scatter, and overlays MINE as a red star.
     """
-    # Create unified Card name sorted consistently
     df = df.copy()
     
-    # Melt the dataframe for plotting
-    melted_df = df.melt(
+    # Split MINE and Others
+    others_df = df[df['Subject'] != 'MINE']
+    mine_df = df[df['Subject'] == 'MINE']
+    has_mine = not mine_df.empty
+    
+    # Melt the dataframe for plotting Others
+    melted_others = others_df.melt(
         id_vars=['PairName'], 
         value_vars=['Q1_Depth', 'Q2_Comfort'],
         var_name='Metric', 
         value_name='Score'
     )
-    melted_df['Metric'] = melted_df['Metric'].map(METRICS)
+    melted_others['Metric'] = melted_others['Metric'].map(METRICS)
     
-    fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
-    
+    fig, axes = plt.subplots(2, 1, figsize=(11, 8.5), sharex=True)
     metrics_list = list(METRICS.values())
     colors = ['#1f77b4', '#ff7f0e']
     
+    # Ensure consistent pair name ordering
+    pair_order = sorted(others_df['PairName'].unique())
+    
     for i, metric in enumerate(metrics_list):
         ax = axes[i]
-        metric_df = melted_df[melted_df['Metric'] == metric]
+        metric_df = melted_others[melted_others['Metric'] == metric]
         
-        # Plot box plot with strip plot overlaid
+        # 1. Plot Others' Box Plot (excluding MINE)
         sns.boxplot(
             data=metric_df, 
             x='PairName', 
@@ -149,33 +155,66 @@ def plot_card_distributions(df):
             boxprops=dict(edgecolor='gray'),
             whiskerprops=dict(color='gray'),
             capprops=dict(color='gray'),
-            medianprops=dict(color=colors[i], linewidth=2.5)
+            medianprops=dict(color=colors[i], linewidth=2.5),
+            order=pair_order
         )
         
+        # 2. Plot Others' Individual Points (Light Gray)
         sns.stripplot(
             data=metric_df, 
             x='PairName', 
             y='Score', 
             ax=ax, 
-            color=colors[i], 
-            size=6, 
-            jitter=0.15, 
-            alpha=0.7
+            color='#cccccc',      # Light gray for others
+            size=5, 
+            alpha=0.5,
+            jitter=0.15,
+            edgecolor='white',
+            linewidth=0.5,
+            order=pair_order
         )
         
+        # 3. Highlight MINE (User) Score if exists
+        if has_mine:
+            # Get MINE's data for this metric
+            metric_key = 'Q1_Depth' if 'Depth' in metric else 'Q2_Comfort'
+            mine_metric_df = mine_df[['PairName', metric_key]].copy()
+            
+            # Map pair names to categorical x positions to ensure alignment
+            x_coords = []
+            y_coords = []
+            for pair in pair_order:
+                pair_score_rows = mine_metric_df[mine_metric_df['PairName'] == pair]
+                if not pair_score_rows.empty:
+                    x_coords.append(pair)
+                    y_coords.append(pair_score_rows.iloc[0][metric_key])
+            
+            ax.scatter(
+                x_coords,
+                y_coords,
+                color='#d62728',     # Vibrant red
+                marker='*',          # Star shape
+                s=150,               # Large size
+                edgecolor='black',
+                linewidth=0.8,
+                label='MINE (You)',
+                zorder=5             # Show on top
+            )
+            
         # Add labels and styling
-        ax.set_title(f"Score Distribution per Comparison Card: {metric}", pad=12)
+        ax.set_title(f"Score Distribution per Comparison Card: {metric}", pad=12, fontweight='bold')
         ax.set_ylabel("Preference Score\n(Left preferred > 0 | Right preferred < 0)")
         ax.set_xlabel("")
         ax.set_ylim(-2.5, 2.5)
         ax.set_yticks([-2, -1, 0, 1, 2])
         ax.axhline(0, color='black', linestyle='--', linewidth=0.8, alpha=0.5)
+        ax.legend(loc='upper right', frameon=True, facecolor='white', edgecolor='lightgray')
         
     axes[1].set_xlabel("Comparison Pair (A vs B)")
     plt.tight_layout()
     plt.savefig("card_distribution.png", dpi=300)
     plt.close()
-    print("Saved card_distribution.png")
+    print("Saved card_distribution.png (updated with MINE highlight)")
 
 def plot_parameter_rankings(scores_df):
     """
