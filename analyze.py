@@ -179,12 +179,17 @@ def plot_card_distributions(df):
 
 def plot_parameter_rankings(scores_df):
     """
-    Plot 2: Total scores per parameter using point markers (Mean) and error bars (SD) with background scatter points.
-    Completely eliminates the "bar (box)" shape to avoid any confusion with box plots.
+    Plot 2: Total scores per parameter using point markers (Others Mean) and background scatter,
+    highlighting 'MINE' (user) scores as a distinct red star marker.
     """
-    # Restructure data for easier plotting with seaborn
+    # Split MINE and Others
+    others_df = scores_df[scores_df['Subject'] != 'MINE']
+    mine_df = scores_df[scores_df['Subject'] == 'MINE']
+    has_mine = not mine_df.empty
+    
+    # Restructure Others data for stripplot
     records = []
-    for _, row in scores_df.iterrows():
+    for _, row in others_df.iterrows():
         subject = row['Subject']
         for p in PARAMETERS:
             records.append({
@@ -210,85 +215,106 @@ def plot_parameter_rankings(scores_df):
         ax = axes[i]
         metric_df = melted_df[melted_df['Metric'] == metric]
         
-        # 1. Plot individual participant points (scatter) as semi-transparent dots
+        # 1. Plot Others' individual points (scatter)
         sns.stripplot(
             data=metric_df,
             x='Parameter',
             y='Total Score',
             ax=ax,
-            color='#999999',     # Medium gray for participant dots
+            color='#b3b3b3',     # Light gray for others
             size=5,
-            alpha=0.5,           # Lighter to stay in the background
-            jitter=0.18,         # Jitter to avoid overlapping
+            alpha=0.4,
+            jitter=0.18,
             edgecolor='white',
             linewidth=0.5,
             order=[str(p) for p in PARAMETERS]
         )
         
-        # 2. Plot Mean (as a large diamond marker) and Error Bar (Standard Deviation)
-        # Using pointplot with linestyle='none' so no lines connect the categories
+        # 2. Plot Others' Mean and SD
         sns.pointplot(
             data=metric_df,
             x='Parameter',
             y='Total Score',
             ax=ax,
             errorbar='sd',
-            linestyle='none',    # Do not draw connecting lines
+            linestyle='none',
             capsize=0.15,
             color=colors[i],
-            markers='D',         # Diamond shape for Mean to avoid circle confusion
+            markers='D',
             markersize=8,
             err_kws={'linewidth': 2.0},
             order=[str(p) for p in PARAMETERS]
         )
         
+        # 3. Highlight MINE (User) score if exists
+        if has_mine:
+            mine_row = mine_df.iloc[0]
+            mine_x = []
+            mine_y = []
+            metric_key = 'Depth' if 'Depth' in metric else 'Comfort'
+            for p in PARAMETERS:
+                mine_x.append(str(p))
+                mine_y.append(mine_row[f"{metric_key}_{p}"])
+                
+            ax.scatter(
+                mine_x,
+                mine_y,
+                color='#d62728',     # Vibrant red
+                marker='*',          # Star shape
+                s=150,               # Large size
+                edgecolor='black',
+                linewidth=0.8,
+                label='MINE (You)',
+                zorder=5             # Bring to front
+            )
+            
         ax.set_title(f"Overall Preference: {metric}", pad=15, fontweight='bold')
         ax.set_ylabel("Aggregated Score" if i == 0 else "")
         ax.set_xlabel("Parameter Value", labelpad=10)
         ax.axhline(0, color='black', linestyle='-', linewidth=0.8, alpha=0.4)
         
-        # Limit y ticks to match score ranges
         ax.set_ylim(-6.5, 6.5)
         ax.set_yticks([-6, -4, -2, 0, 2, 4, 6])
+        
+        # Add legend to distinguish MINE and Others
+        ax.legend(loc='upper right', frameon=True, facecolor='white', edgecolor='lightgray')
         
     plt.tight_layout()
     plt.savefig("parameter_ranking.png", dpi=300)
     plt.close()
-    print("Saved parameter_ranking.png (updated to point + scatter plot)")
+    print("Saved parameter_ranking.png (updated with MINE highlight)")
 
 def plot_tradeoff_map(scores_df):
     """
-    Plot 3: Trade-off map (Depth vs Comfort).
-    Plots mean scores on a 2D space with Standard Error / Standard Deviation bars.
-    Provides the core visualization for finding the optimal value.
+    Plot 3: Trade-off map showing Others Mean with SD bars, and overlaying MINE's individual tradeoff curve.
     """
-    # Calculate means and standard deviations
+    others_df = scores_df[scores_df['Subject'] != 'MINE']
+    mine_df = scores_df[scores_df['Subject'] == 'MINE']
+    has_mine = not mine_df.empty
+    
+    # Calculate means and standard deviations for Others
     summary = []
     for p in PARAMETERS:
-        depth_vals = scores_df[f"Depth_{p}"]
-        comfort_vals = scores_df[f"Comfort_{p}"]
+        depth_vals = others_df[f"Depth_{p}"]
+        comfort_vals = others_df[f"Comfort_{p}"]
         
         summary.append({
             'Parameter': p,
             'Depth_Mean': depth_vals.mean(),
             'Depth_SD': depth_vals.std(),
-            'Depth_SE': depth_vals.sem(),
             'Comfort_Mean': comfort_vals.mean(),
-            'Comfort_SD': comfort_vals.std(),
-            'Comfort_SE': comfort_vals.sem()
+            'Comfort_SD': comfort_vals.std()
         })
     summary_df = pd.DataFrame(summary)
     
-    plt.figure(figsize=(8, 7))
+    plt.figure(figsize=(9, 8))
     
-    # Premium color palette for parameters
+    # Colors for parameters
     colors = {65: '#d62728', 60: '#bcbd22', 55: '#2ca02c', 50: '#1f77b4'}
     
-    # Plot trade-off points with error bars (Standard Deviation to show individual variation)
+    # 1. Plot Others' points with SD error bars
     for _, row in summary_df.iterrows():
         p = int(row['Parameter'])
-        
-        # Draw error bars
         plt.errorbar(
             row['Depth_Mean'],
             row['Comfort_Mean'],
@@ -296,82 +322,154 @@ def plot_tradeoff_map(scores_df):
             yerr=row['Comfort_SD'],
             fmt='o',
             color=colors[p],
-            ecolor='gray',
-            elinewidth=1.2,
-            capsize=4,
-            markersize=10,
+            ecolor='#cccccc',
+            elinewidth=1.0,
+            capsize=3,
+            markersize=9,
             markeredgecolor='black',
-            label=f"Parameter {p}",
-            alpha=0.9
+            label=f"Others: Parameter {p}",
+            alpha=0.6
         )
-        
-        # Annotate parameter value next to the point
+        # Annotate Others
         plt.annotate(
             f" {p}",
             (row['Depth_Mean'], row['Comfort_Mean']),
             textcoords="offset points",
-            xytext=(10, 5),
+            xytext=(10, -5),
             ha='left',
-            fontweight='bold',
-            fontsize=12,
-            color=colors[p]
+            fontsize=10,
+            color=colors[p],
+            alpha=0.7
+        )
+        
+    # 2. Plot MINE's individual parameters and connect them with a dashed line
+    if has_mine:
+        mine_row = mine_df.iloc[0]
+        mine_depths = [mine_row[f"Depth_{p}"] for p in PARAMETERS]
+        mine_comforts = [mine_row[f"Comfort_{p}"] for p in PARAMETERS]
+        
+        # Plot individual points for MINE as red stars
+        for i, p in enumerate(PARAMETERS):
+            plt.scatter(
+                mine_depths[i],
+                mine_comforts[i],
+                color=colors[p],
+                marker='*',
+                s=180,
+                edgecolor='black',
+                linewidth=0.8,
+                label=f"MINE: Parameter {p}" if i == 0 else "", # Add label once
+                zorder=10
+            )
+            # Annotate MINE
+            plt.annotate(
+                f" {p}(MINE)",
+                (mine_depths[i], mine_comforts[i]),
+                textcoords="offset points",
+                xytext=(12, 5),
+                ha='left',
+                fontweight='bold',
+                fontsize=11,
+                color='black',
+                zorder=11
+            )
+            
+        # Draw dotted line connecting MINE's path: 50 -> 55 -> 60 -> 65
+        # Sort by parameter to make the line logical
+        sorted_p_indices = np.argsort(PARAMETERS)
+        sorted_depths = [mine_depths[idx] for idx in sorted_p_indices]
+        sorted_comforts = [mine_comforts[idx] for idx in sorted_p_indices]
+        plt.plot(
+            sorted_depths,
+            sorted_comforts,
+            linestyle=':',
+            color='#d62728',
+            linewidth=1.5,
+            alpha=0.8,
+            label="MINE's Trend",
+            zorder=9
         )
         
     # Formatting
-    plt.title("Trade-off Map: Depth vs Comfort\n(Ideal zone is top-right)", pad=15)
+    plt.title("Trade-off Map: Others vs MINE\n(Ideal zone is top-right | Stars represent MINE)", pad=15, fontweight='bold')
     plt.xlabel("Natural Depth Score (Q1)")
     plt.ylabel("Visual Comfort Score (Q2)")
     
-    # Cross at (0,0) as a reference line
     plt.axhline(0, color='black', linestyle='--', linewidth=0.8, alpha=0.5)
     plt.axvline(0, color='black', linestyle='--', linewidth=0.8, alpha=0.5)
     
-    # Shade quadrants for clarity
+    # Shade top-right quadrant
     xlim = plt.xlim()
     ylim = plt.ylim()
-    
-    # Shade top-right quadrant (Best balance zone)
     plt.axvspan(0, max(xlim[1], 1), ymin=0.5, ymax=1.0, color='lightgreen', alpha=0.08, label='Optimal Balance Zone')
     
-    plt.legend(loc='lower left', frameon=True, facecolor='white', edgecolor='lightgray')
+    # Clean legend: only keep unique labels
+    handles, labels = plt.gca().get_legend_handles_labels()
+    by_label = dict(zip(labels, handles))
+    plt.legend(by_label.values(), by_label.keys(), loc='lower left', frameon=True, facecolor='white', edgecolor='lightgray')
+    
     plt.tight_layout()
     plt.savefig("tradeoff_map.png", dpi=300)
     plt.close()
-    print("Saved tradeoff_map.png")
+    print("Saved tradeoff_map.png (updated with MINE tradeoff)")
 
 def save_summary_table_md(scores_df):
     """
-    Save numerical summary as a markdown table file.
+    Save numerical summary as a markdown table file, comparing Others vs MINE.
     """
+    others_df = scores_df[scores_df['Subject'] != 'MINE']
+    mine_df = scores_df[scores_df['Subject'] == 'MINE']
+    has_mine = not mine_df.empty
+    
     summary_data = []
     for p in PARAMETERS:
-        d_mean = scores_df[f"Depth_{p}"].mean()
-        d_sd = scores_df[f"Depth_{p}"].std()
-        c_mean = scores_df[f"Comfort_{p}"].mean()
-        c_sd = scores_df[f"Comfort_{p}"].std()
+        # Others stats
+        d_mean = others_df[f"Depth_{p}"].mean()
+        d_sd = others_df[f"Depth_{p}"].std()
+        c_mean = others_df[f"Comfort_{p}"].mean()
+        c_sd = others_df[f"Comfort_{p}"].std()
         
-        summary_data.append({
+        # MINE stats
+        mine_d = mine_df.iloc[0][f"Depth_{p}"] if has_mine else 0.0
+        mine_c = mine_df.iloc[0][f"Comfort_{p}"] if has_mine else 0.0
+        
+        row_dict = {
             'Parameter': f"**{p}**",
-            'Depth Mean': f"{d_mean:.2f}",
-            'Depth SD': f"{d_sd:.2f}",
-            'Comfort Mean': f"{c_mean:.2f}",
-            'Comfort SD': f"{c_sd:.2f}",
-            'Total Score (Sum)': f"{d_mean + c_mean:.2f}"
-        })
+            'Depth (Others Mean)': f"{d_mean:.2f}",
+            'Depth (Others SD)': f"{d_sd:.2f}",
+            'Depth (MINE)': f"{mine_d:.2f}" if has_mine else "N/A",
+            'Comfort (Others Mean)': f"{c_mean:.2f}",
+            'Comfort (Others SD)': f"{c_sd:.2f}",
+            'Comfort (MINE)': f"{mine_c:.2f}" if has_mine else "N/A",
+            'Total (Others)': f"{d_mean + c_mean:.2f}",
+            'Total (MINE)': f"{mine_d + mine_c:.2f}" if has_mine else "N/A"
+        }
+        summary_data.append(row_dict)
         
     df_summary = pd.DataFrame(summary_data)
-    
-    # Generate markdown table string
     md_table = df_summary.to_markdown(index=False)
     
     # Calculate values dynamically for conclusion
-    d_means = {p: scores_df[f"Depth_{p}"].mean() for p in PARAMETERS}
-    c_means = {p: scores_df[f"Comfort_{p}"].mean() for p in PARAMETERS}
-    c_sds = {p: scores_df[f"Comfort_{p}"].std() for p in PARAMETERS}
+    d_means = {p: others_df[f"Depth_{p}"].mean() for p in PARAMETERS}
+    c_means = {p: others_df[f"Comfort_{p}"].mean() for p in PARAMETERS}
+    c_sds = {p: others_df[f"Comfort_{p}"].std() for p in PARAMETERS}
     
-    content = f"""# 3D映像パラメータ評価 数値集計表 (Numerical Summary Table)
+    mine_text = ""
+    if has_mine:
+        mine_row = mine_df.iloc[0]
+        mine_totals = {p: mine_row[f"Depth_{p}"] + mine_row[f"Comfort_{p}"] for p in PARAMETERS}
+        mine_best = max(mine_totals, key=mine_totals.get)
+        
+        mine_text = f"""
+### 👤 自分（MINE）の個別結果
+* あなたの総合得点が最も高かったのは **「{mine_best}」**（合計得点: {mine_totals[mine_best]:.2f}）でした。
+* **全体平均との比較**:
+  * 全体平均の最適値「55」に対して、あなたの評価がどうであったかを比較することで、あなた自身の「立体感に対する感度」や「目の疲れやすさ（特性）」を把握できます。
+"""
+        
+    content = f"""# 3D映像パラメータ評価 数値集計表 (Others vs MINE)
 
-一対比較実験から得られた各パラメータ（映像設定値）の評価スコアの平均値と標準偏差（ばらつき）をまとめた表です。
+一対比較実験から得られた各パラメータ（映像設定値）の「他者平均（Others）」と「自分自身（MINE）」の評価スコアを比較した表です。
 
 ## スコア一覧表
 
@@ -379,19 +477,20 @@ def save_summary_table_md(scores_df):
 
 * **各項目の説明**:
   * **Parameter**: 映像の設定値（65, 60, 55, 50）。
-  * **Depth Mean / SD**: 立体感の自然さ（Q1）の「平均値」と「標準偏差（ばらつき）」。値が高いほど立体感が自然で、SDが小さいほど個人差が少ないことを表します。
-  * **Comfort Mean / SD**: 見やすさ・疲れにくさ（Q2）の「平均値」と「標準偏差（ばらつき）」。値が高いほど目が疲れにくく、SDが小さいほど個人差が少ないことを表します。
-  * **Total Score (Sum)**: 立体感と見やすさの平均スコアを単純合算した値です（総合的な満足度の目安）。
+  * **Others Mean / SD**: 他者平均における「平均値」と「標準偏差（ばらつき）」。
+  * **MINE**: あなた自身の評価得点。
+  * **Total**: 「立体感 ＋ 見やすさ」の合算値（総合的な満足度の目安）。
 
 ## 分析の結論
+
+### 👥 一般被験者（Others）の傾向
 * **最優秀設定（ベストバランス）**: **「55」**
   * 立体感（{d_means[55]:.2f}）と見やすさ（{c_means[55]:.2f}）のどちらにおいても高いプラス評価を獲得しています。合計点（{d_means[55]+c_means[55]:.2f}）も最も高く、最もバランスの良い推奨設定です。
 * **次点**: **「50」**
   * 立体感（{d_means[50]:.2f}）が最も高く評価されていますが、見やすさ（{c_means[50]:.2f}）は55より控えめです。合計点（{d_means[50]+c_means[50]:.2f}）は2位となっています。
-* **懸念される設定**: **「65」**
-  * 立体感（{d_means[65]:.2f}）と見やすさ（{c_means[65]:.2f}）ともにマイナス評価となっており、立体感に欠け、かつ目が疲れやすい傾向があります。
 * **最下位設定（非推奨）**: **「60」**
   * 立体感（{d_means[60]:.2f}）と見やすさ（{c_means[60]:.2f}）ともに低い評価です。特に見やすさの標準偏差（{c_sds[60]:.2f}）が非常に大きく、個人差が非常に激しい設定と言えます。
+{mine_text}
 """
     
     with open("summary_table.md", "w", encoding="utf-8") as f:
@@ -400,31 +499,46 @@ def save_summary_table_md(scores_df):
 
 def plot_summary_table_img(scores_df):
     """
-    Create a beautiful image of the summary table and save it as summary_table.png.
+    Create a beautiful image of the summary table and save it as summary_table.png, comparing Others vs MINE.
     """
+    others_df = scores_df[scores_df['Subject'] != 'MINE']
+    mine_df = scores_df[scores_df['Subject'] == 'MINE']
+    has_mine = not mine_df.empty
+    
     # Create data
     data = []
     for p in PARAMETERS:
-        d_mean = scores_df[f"Depth_{p}"].mean()
-        d_sd = scores_df[f"Depth_{p}"].std()
-        c_mean = scores_df[f"Comfort_{p}"].mean()
-        c_sd = scores_df[f"Comfort_{p}"].std()
-        total = d_mean + c_mean
+        d_mean = others_df[f"Depth_{p}"].mean()
+        d_sd = others_df[f"Depth_{p}"].std()
+        c_mean = others_df[f"Comfort_{p}"].mean()
+        c_sd = others_df[f"Comfort_{p}"].std()
+        total_others = d_mean + c_mean
+        
+        mine_d = mine_df.iloc[0][f"Depth_{p}"] if has_mine else 0.0
+        mine_c = mine_df.iloc[0][f"Comfort_{p}"] if has_mine else 0.0
+        total_mine = mine_d + mine_c
+        
         data.append([
             str(p),
             f"{d_mean:.2f} ± {d_sd:.2f}",
+            f"{mine_d:.1f}" if has_mine else "N/A",
             f"{c_mean:.2f} ± {c_sd:.2f}",
-            f"{total:.2f}"
+            f"{mine_c:.1f}" if has_mine else "N/A",
+            f"{total_others:.2f}",
+            f"{total_mine:.1f}" if has_mine else "N/A"
         ])
         
     col_labels = [
-        'Parameter',
-        'Depth Score (Q1)\n(Mean ± SD)',
-        'Comfort Score (Q2)\n(Mean ± SD)',
-        'Total Score\n(Depth + Comfort)'
+        'Param',
+        'Depth (Others)\n(Mean ± SD)',
+        'Depth\n(MINE)',
+        'Comfort (Others)\n(Mean ± SD)',
+        'Comfort\n(MINE)',
+        'Total\n(Others)',
+        'Total\n(MINE)'
     ]
     
-    fig, ax = plt.subplots(figsize=(7.5, 3.2), dpi=300)
+    fig, ax = plt.subplots(figsize=(9.5, 3.2), dpi=300)
     ax.axis('tight')
     ax.axis('off')
     
@@ -438,8 +552,8 @@ def plot_summary_table_img(scores_df):
     
     # Style the table
     table.auto_set_font_size(False)
-    table.set_fontsize(10)
-    table.scale(1.0, 1.8)  # scaling row heights and widths
+    table.set_fontsize(9)
+    table.scale(1.0, 1.8)
     
     # Cell coloring and lines
     for (row, col), cell in table.get_celld().items():
